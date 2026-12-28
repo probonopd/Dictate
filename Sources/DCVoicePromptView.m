@@ -63,7 +63,6 @@ ButtonWidth(NSButton *b)
   NSImageView *_icon;
   NSTextField *_title;
   NSTextField *_message;
-  NSTextField *_error;
   NSButton *_download;
   NSProgressIndicator *_bar;
   NSTextField *_progressText;
@@ -87,11 +86,8 @@ ButtonWidth(NSButton *b)
                  [NSColor controlTextColor]);
   _message = Label([NSFont systemFontOfSize:[NSFont smallSystemFontSize]],
                    [NSColor controlTextColor]);
-  _error = Label([NSFont systemFontOfSize:[NSFont smallSystemFontSize]],
-                 [NSColor colorWithCalibratedRed:0.75 green:0.1 blue:0.1 alpha:1]);
   [self addSubview:_title];
   [self addSubview:_message];
-  [self addSubview:_error];
 
   _download = [[NSButton alloc] initWithFrame:NSZeroRect];
   [_download setBezelStyle:NSRoundedBezelStyle];
@@ -152,12 +148,6 @@ ButtonWidth(NSButton *b)
   [self relayout];
 }
 
-- (void)setError:(NSString *)error
-{
-  [_error setStringValue:error ? error : @""];
-  [self relayout];
-}
-
 - (void)setDownloading:(BOOL)downloading
 {
   _downloading = downloading;
@@ -197,14 +187,12 @@ ButtonWidth(NSButton *b)
   CGFloat x = floor(NSMidX(b) - width / 2);
   CGFloat titleH = HeightOf(_title, measure);
   CGFloat messageH = HeightOf(_message, measure);
-  CGFloat errorH = HeightOf(_error, measure);
   CGFloat controlsH = METRICS_BUTTON_HEIGHT;
   CGFloat total, y;
 
   CGFloat iconH = DC_PROMPT_ICON_SIDE + METRICS_BUTTON_VERT_INTERSPACE;
 
   total = titleH + METRICS_TITLE_MESSAGE_GAP + messageH
-    + (errorH > 0 ? METRICS_TITLE_MESSAGE_GAP + errorH : 0)
     + 2 * METRICS_BUTTON_VERT_INTERSPACE + controlsH;
   if (_downloading)
     {
@@ -227,13 +215,7 @@ ButtonWidth(NSButton *b)
   [_title setFrame:NSMakeRect(x, y, width, titleH)];
   y += titleH + METRICS_TITLE_MESSAGE_GAP;
   [_message setFrame:NSMakeRect(x, y, width, messageH)];
-  y += messageH;
-  if (errorH > 0)
-    {
-      y += METRICS_TITLE_MESSAGE_GAP;
-    }
-  [_error setFrame:NSMakeRect(x, y, width, errorH)];
-  y += errorH + 2 * METRICS_BUTTON_VERT_INTERSPACE;
+  y += messageH + 2 * METRICS_BUTTON_VERT_INTERSPACE;
 
   if (!_downloading)
     {

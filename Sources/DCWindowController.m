@@ -258,7 +258,7 @@ LineHeight(NSTextField *f)
   NSString *_language;
   NSString *_pack;          /* the voice for _language */
   NSString *_loadedPack;    /* the voice in memory */
-  NSString *_error;         /* the last thing that went wrong */
+  NSMutableArray *_alerts;  /* alerts waiting for the one shown */
   NSString *_note;          /* a passing note, such as "Copied" */
   NSDate *_noteDate;
 
@@ -545,7 +545,6 @@ LineHeight(NSTextField *f)
       return;
     }
   _language = [code copy];
-  _error = nil;
   [[NSUserDefaults standardUserDefaults] setObject:_language forKey:kLanguageKey];
   [self rebuildLanguageMenu];
   [self checkVoice];
@@ -624,10 +623,12 @@ LineHeight(NSTextField *f)
         /* A voice that cannot be read is damaged: it is removed, so the
            offer to download it fetches it anew. */
         [self->_store removePack:pack error:NULL];
-        self->_error = [NSString stringWithFormat:
-          NSLocalizedString(@"The voice could not be read (%@). Please download it again.", @"error"),
-          error];
         [self rebuildLanguageMenu];
+        [self alert:[NSString stringWithFormat:
+                      NSLocalizedString(@"The %@ voice could not be read.", @"alert"),
+                      [self languageName]]
+             reason:error
+               hint:NSLocalizedString(@"Download it again to use it.", @"alert")];
         [self fire:DCEventLoadFailed];
         return;
       }
@@ -645,7 +646,6 @@ LineHeight(NSTextField *f)
     {
       return;
     }
-  _error = nil;
   [_prompt setProgress:0 text:@""];
   [self render];
   [_store installPack:pack
@@ -657,9 +657,12 @@ LineHeight(NSTextField *f)
            completion:^(NSString *error) {
     if (error != nil)
       {
-        self->_error = [NSString stringWithFormat:
-          NSLocalizedString(@"The download did not complete: %@.", @"error"), error];
         [self fire:DCEventDownloadFailed];
+        [self alert:[NSString stringWithFormat:
+                      NSLocalizedString(@"The %@ voice could not be downloaded.", @"alert"),
+                      [self languageName]]
+             reason:error
+               hint:NSLocalizedString(@"Check the connection to the Internet, then try again.", @"alert")];
         return;
       }
     [self rebuildLanguageMenu];
@@ -824,7 +827,6 @@ LineHeight(NSTextField *f)
       return;
     }
   gen = ++_sessionGeneration;
-  _error = nil;
   _note = nil;
   [_transcript reset];
   [self beginInsertionAtEnd:NO];
@@ -911,9 +913,10 @@ LineHeight(NSTextField *f)
   [self stopClock];
   if (error != nil && [_machine state] == DCStateListening)
     {
-      _error = [NSString stringWithFormat:
-        NSLocalizedString(@"The microphone stopped: %@.", @"error"), error];
       [self fire:DCEventCaptureFailed];
+      [self alert:NSLocalizedString(@"The microphone stopped.", @"alert")
+           reason:error
+             hint:NSLocalizedString(@"The words heard until then are kept.", @"alert")];
     }
   [_recognizer finishSessionWithCompletion:^(NSString *json) {
     DCWindowController *me = weakSelf;
@@ -961,9 +964,10 @@ LineHeight(NSTextField *f)
   [_recognizer cancelSession];
   [self stopClock];
   [self replaceInserted:@"" final:@""];
-  _error = [NSString stringWithFormat:
-    NSLocalizedString(@"Dictation could not start: %@.", @"error"), error];
   [self fire:DCEventCaptureFailed];
+  [self alert:NSLocalizedString(@"Dictation could not start.", @"alert")
+       reason:error
+         hint:NSLocalizedString(@"Check that a microphone is connected and switched on.", @"alert")];
 }
 
 /* Escape: stops a download, drops a dictation and its words, or stops a
@@ -1063,7 +1067,6 @@ LineHeight(NSTextField *f)
       return NO;
     }
   gen = ++_fileGeneration;
-  _error = nil;
   _note = nil;
   _fileName = [[path lastPathComponent] copy];
   _fileFraction = 0;
@@ -1099,10 +1102,12 @@ LineHeight(NSTextField *f)
     [me registerUndoOfInsertion:NSLocalizedString(@"Transcription", @"undo action")];
     if (error != nil)
       {
-        me->_error = [NSString stringWithFormat:
-          NSLocalizedString(@"\u201c%@\u201d could not be transcribed: %@.", @"error"),
-          me->_fileName, error];
         [me fire:DCEventFileFailed];
+        [me alert:[NSString stringWithFormat:
+                    NSLocalizedString(@"\u201c%@\u201d could not be transcribed.", @"alert"),
+                    me->_fileName]
+           reason:error
+             hint:nil];
         return;
       }
     if ([me->_fileText length] == 0)
@@ -1118,10 +1123,17 @@ LineHeight(NSTextField *f)
 
 /* ---- the text --------------------------------------------------------- */
 
+/* The text stays in Application Support, wherever the voices are kept. */
 - (NSString *)textFilePath
 {
-  return [[[DCVoiceStore defaultDirectory] stringByDeletingLastPathComponent]
-           stringByAppendingPathComponent:@"Text.txt"];
+  NSString *support = [NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory,
+                                                           NSUserDomainMask, YES) firstObject];
+
+  if (support == nil)
+    {
+      support = [NSHomeDirectory() stringByAppendingPathComponent:@"Library/Application Support"];
+    }
+  return [support stringByAppendingPathComponent:@"Dictate/Text.txt"];
 }
 
 - (void)loadText
@@ -1229,9 +1241,9 @@ LineHeight(NSTextField *f)
                                             encoding:NSUTF8StringEncoding
                                                error:&e])
         {
-          NSRunAlertPanel(NSLocalizedString(@"The text could not be saved.", @"alert"),
-                          @"%@", NSLocalizedString(@"OK", @"button"), nil, nil,
-                          [e localizedDescription]);
+          [self alert:NSLocalizedString(@"The text could not be saved.", @"alert")
+               reason:[e localizedDescription]
+                 hint:nil];
         }
     }
 }
@@ -1254,6 +1266,84 @@ LineHeight(NSTextField *f)
   _microphone = nil;
   [_recognizer cancelFile];
   [self saveText];
+}
+
+/* ---- alerts ----------------------------------------------------------- */
+
+/* "the sound input ended" -> "The sound input ended." */
+static NSString *
+Sentence(NSString *s)
+{
+  if ([s length] == 0)
+    {
+      return @"";
+    }
+  s = [[[s substringToIndex:1] uppercaseString] stringByAppendingString:[s substringFromIndex:1]];
+  if (![s hasSuffix:@"."])
+    {
+      s = [s stringByAppendingString:@"."];
+    }
+  return s;
+}
+
+/* What went wrong is told in a sheet on the window, one at a time: the
+   message, then why, then what to do about it. */
+- (void)alert:(NSString *)message reason:(NSString *)reason hint:(NSString *)hint
+{
+  NSMutableArray *info = [NSMutableArray array];
+
+  if ([reason length] > 0)
+    {
+      [info addObject:Sentence(reason)];
+    }
+  if ([hint length] > 0)
+    {
+      [info addObject:hint];
+    }
+  if (_alerts == nil)
+    {
+      _alerts = [NSMutableArray array];
+    }
+  [_alerts addObject:[NSArray arrayWithObjects:message,
+                       [info componentsJoinedByString:@" "], nil]];
+  if ([_alerts count] == 1)
+    {
+      [self showNextAlert];
+    }
+}
+
+- (void)showNextAlert
+{
+  NSArray *next = [_alerts firstObject];
+  NSAlert *a;
+
+  if (next == nil)
+    {
+      return;
+    }
+  a = [NSAlert new];
+  [a setAlertStyle:NSWarningAlertStyle];
+  [a setMessageText:[next objectAtIndex:0]];
+  [a setInformativeText:[next objectAtIndex:1]];
+  [a addButtonWithTitle:NSLocalizedString(@"OK", @"button")];
+  [[self window] makeKeyAndOrderFront:self];
+  [a beginSheetModalForWindow:[self window]
+                modalDelegate:self
+               didEndSelector:@selector(alertDidEnd:returnCode:contextInfo:)
+                  contextInfo:NULL];
+}
+
+- (void)alertDidEnd:(NSAlert *)alert returnCode:(NSInteger)code contextInfo:(void *)context
+{
+  (void)alert;
+  (void)code;
+  (void)context;
+  [[alert window] orderOut:self];
+  if ([_alerts count] > 0)
+    {
+      [_alerts removeObjectAtIndex:0];
+    }
+  [self performSelector:@selector(showNextAlert) withObject:nil afterDelay:0];
 }
 
 /* ---- showing the state ----------------------------------------------- */
@@ -1331,7 +1421,6 @@ LineHeight(NSTextField *f)
   DCState s = [_machine state];
   NSString *status = @"", *detail = @"";
   NSString *name = [self languageName];
-  BOOL showError = _error != nil;
   BOOL fresh = _note != nil && _noteDate != nil
     && -[_noteDate timeIntervalSinceNow] < kNoteSeconds;
 
@@ -1341,7 +1430,6 @@ LineHeight(NSTextField *f)
       status = NSLocalizedString(@"Almost ready", @"status");
       detail = [NSString stringWithFormat:
         NSLocalizedString(@"The %@ voice is downloaded once.", @"status"), name];
-      showError = NO;
       break;
     case DCStateDownloading:
       status = NSLocalizedString(@"Downloading\u2026", @"status");
@@ -1361,7 +1449,6 @@ LineHeight(NSTextField *f)
       detail = [NSString stringWithFormat:
         NSLocalizedString(@"%@ \u00b7 Click the microphone to stop.", @"status"),
         DCFormatDuration(-[_listeningSince timeIntervalSinceNow])];
-      showError = NO;
       break;
     case DCStateFinishing:
       status = NSLocalizedString(@"Finishing\u2026", @"status");
@@ -1374,15 +1461,9 @@ LineHeight(NSTextField *f)
     default:
       break;
     }
-  if (showError)
-    {
-      detail = _error;
-    }
   [_status setStringValue:status];
   [_detail setStringValue:detail];
-  [_detail setTextColor:showError
-    ? [NSColor colorWithCalibratedRed:0.75 green:0.1 blue:0.1 alpha:1]
-    : [NSColor disabledControlTextColor]];
+  [_detail setTextColor:[NSColor disabledControlTextColor]];
   [_detail setToolTip:detail];
   [_detail setHidden:s == DCStateTranscribing];
   [_fileBar setHidden:s != DCStateTranscribing];
@@ -1417,7 +1498,6 @@ LineHeight(NSTextField *f)
                       NSLocalizedString(@"Dictate needs the %@ voice", @"prompt"),
                       LanguageName(lang)]
             message:message];
-  [_prompt setError:[_machine state] == DCStateNeedsVoice ? _error : nil];
   [_prompt setDownloading:[_machine state] == DCStateDownloading];
 }
 
