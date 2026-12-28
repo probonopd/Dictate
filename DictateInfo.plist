@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0">
+<dict>
+    <key>CFBundleDevelopmentRegion</key>
+    <string>English</string>
+    <key>CFBundleExecutable</key>
+    <string>Dictate</string>
+    <key>CFBundleIconFile</key>
+    <string>Dictate</string>
+    <key>CFBundleIdentifier</key>
+    <string>io.github.probonopd.Dictate</string>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
+    <key>CFBundleName</key>
+    <string>Dictate</string>
+    <key>CFBundleDisplayName</key>
+    <string>Dictate</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>1.0</string>
+    <key>CFBundleVersion</key>
+    <string>1</string>
+    <key>NSHumanReadableCopyright</key>
+    <string>Copyright (c) 2026 Simon Peter</string>
+    <key>NSMainNibFile</key>
+    <string></string>
+    <key>NSPrincipalClass</key>
+    <string>NSApplication</string>
+    <key>NSTypes</key>
+    <array>
+        <dict>
+            <key>NSName</key>
+            <string>Audio</string>
+            <key>NSRole</key>
+            <string>Viewer</string>
+            <key>NSUnixExtensions</key>
+            <array>
+                <string>wav</string>
+                <string>mp3</string>
+                <string>m4a</string>
+                <string>aac</string>
+                <string>ogg</string>
+                <string>oga</string>
+                <string>opus</string>
+                <string>flac</string>
+                <string>aif</string>
+                <string>aiff</string>
+                <string>wma</string>
+                <string>webm</string>
+                <string>amr</string>
+                <string>3gp</string>
+            </array>
+        </dict>
+    </array>
+    <key>ApplicationName</key>
+    <string>Dictate</string>
+    <key>ApplicationDescription</key>
+    <string>Speak, and your words appear. Speech is recognized on this computer.</string>
+    <key>ApplicationIcon</key>
+    <string>Dictate</string>
+    <key>ApplicationRelease</key>
+    <string>1.0</string>
+    <key>ApplicationVersion</key>
+    <string>1.0</string>
+    <key>Authors</key>
+    <array>
+        <string>Simon Peter</string>
+    </array>
+    <key>Copyright</key>
+    <string>Copyright (c) 2026 Simon Peter</string>
+    <key>CopyrightDescription</key>
+    <string>Released under the GNU General Public License, version 3 or later. Speech recognition by TinyASR.</string>
+    <key>URL</key>
+    <string>https://github.com/probonopd/Dictate</string>
+</dict>
+</plist>
