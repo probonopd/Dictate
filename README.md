@@ -42,8 +42,8 @@ system from this repository's releases and checks it against
 
 runs the unit tests in `Tests/Unit`. `t_Speech` also needs the voices: set
 `DICTATE_TEST_VOICES` to a folder holding `en-ru-uk.tzf`,
-`silero_vad.onnx` and `tinypar.tpar` (as Dictate keeps them in
-`~/Library/Application Support/Dictate/Voices`), and install `flite`.
+`silero_vad.onnx` and `tinypar.tpar` (as Dictate keeps them in the
+`Dictate/Voices` folder of Application Support), and install `flite`.
 
 ## License
 
