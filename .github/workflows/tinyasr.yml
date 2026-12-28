@@ -1,0 +1,89 @@
+# Builds TinyASR's static library for each system Dictate runs on and
+# attaches it to the release named in ThirdParty/tinyasr/VERSION, so that
+# building Dictate needs no Rust compiler.  Started by hand only (Actions,
+# TinyASR library, Run workflow); afterwards the SHA-256 lines it prints go
+# into ThirdParty/tinyasr/SHA256SUMS.
+name: TinyASR library
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The oldest runners with a current Rust, so the library links on
+          # older systems too.
+          - runner: ubuntu-22.04
+            platform: linux-x86_64
+          - runner: ubuntu-22.04-arm
+            platform: linux-aarch64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          sh .github/workflows/build-tinyasr.sh ${{ matrix.platform }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.platform }}
+          path: out/*
+
+  freebsd:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: vmactions/freebsd-vm@v1
+        with:
+          release: "14.3"
+          usesh: true
+          prepare: pkg install -y rust git
+          run: sh .github/workflows/build-tinyasr.sh freebsd-x86_64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: freebsd-x86_64
+          path: out/*
+
+  openbsd:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: vmactions/openbsd-vm@v1
+        with:
+          usesh: true
+          prepare: pkg_add rust git
+          run: sh .github/workflows/build-tinyasr.sh openbsd-x86_64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: openbsd-x86_64
+          path: out/*
+
+  release:
+    needs: [linux, freebsd, openbsd]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          release=$(sed -n 's/^release=//p' ThirdParty/tinyasr/VERSION)
+          commit=$(sed -n 's/^commit=//p' ThirdParty/tinyasr/VERSION)
+          gh release view "$release" >/dev/null 2>&1 || \
+            gh release create "$release" --title "TinyASR $commit" \
+              --notes "TinyASR's static library, built from https://github.com/dkaraush/tinyasr at $commit (GPL-3.0-or-later)."
+          gh release upload "$release" out/*.a.gz --clobber
+          echo "Lines for ThirdParty/tinyasr/SHA256SUMS:"
+          (cd out && sha256sum *.a.gz) | tee -a "$GITHUB_STEP_SUMMARY"
