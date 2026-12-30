@@ -57,9 +57,19 @@ TINYASR_LIB = ThirdParty/tinyasr/lib/$(TINYASR_PLATFORM)/libtinyasr.a
 # TinyASR is a Rust static library: it needs the C library's threads,
 # dynamic loading and math.
 UNAME_S := $(shell uname -s)
+# Rust's unwinder lives in a different library on each system.
 TINYASR_SYSLIBS = -lpthread -lm
 ifeq ($(UNAME_S),Linux)
  TINYASR_SYSLIBS += -ldl
+endif
+ifneq ($(filter FreeBSD NextBSD,$(UNAME_S)),)
+ TINYASR_SYSLIBS += -lgcc_s
+endif
+ifeq ($(UNAME_S),OpenBSD)
+ TINYASR_SYSLIBS += -lc++abi
+endif
+ifneq ($(filter MINGW% MSYS% UCRT% CLANG%,$(UNAME_S)),)
+ TINYASR_SYSLIBS += -lws2_32 -luserenv -lntdll -ldbghelp -lsynchronization
 endif
 
 DC_CURL_CFLAGS := $(shell pkg-config --cflags libcurl 2>/dev/null)

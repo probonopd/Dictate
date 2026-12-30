@@ -25,6 +25,10 @@ int dc_have_program(const char *name);
    be NULL for the system's default. */
 const char *const *dc_microphone_args(const char *device);
 
+/* The command that plays the WAV file `path` on this system, program name
+   first, ending in NULL. */
+const char *const *dc_player_args(const char *path);
+
 /* Starts ffmpeg with the given input arguments (ending in NULL).  NULL on
    failure, with the reason in `err`. */
 dc_ffmpeg *dc_ffmpeg_open(const char *const *input_args, char *err, size_t err_len);

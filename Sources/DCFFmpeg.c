@@ -87,6 +87,39 @@ dc_microphone_args(const char *device)
   return args;
 }
 
+/* The BSDs ship no WAV player that works with all of their sound systems,
+   while ffmpeg is there anyway because capturing needs it. */
+const char *const *
+dc_player_args(const char *path)
+{
+  static const char *args[10];
+  int i = 0;
+
+#if defined(__OpenBSD__) || defined(__FreeBSD__) || defined(__NetBSD__) \
+  || defined(__DragonFly__)
+  args[i++] = "ffmpeg";
+  args[i++] = "-hide_banner";
+  args[i++] = "-loglevel";
+  args[i++] = "error";
+  args[i++] = "-i";
+  args[i++] = path;
+  args[i++] = "-f";
+#if defined(__OpenBSD__)
+  args[i++] = "sndio";
+  args[i++] = "default";
+#else
+  args[i++] = "oss";
+  args[i++] = "/dev/dsp";
+#endif
+#else
+  args[i++] = "aplay";
+  args[i++] = "-q";
+  args[i++] = path;
+#endif
+  args[i] = NULL;
+  return args;
+}
+
 dc_ffmpeg *
 dc_ffmpeg_open(const char *const *input_args, char *err, size_t err_len)
 {

@@ -2,3 +2,4 @@ obj/
 *.app
 ThirdParty/tinyasr/lib/
 Tests/Unit/obj/
+out/

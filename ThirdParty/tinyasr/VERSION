@@ -1,3 +1,4 @@
 repository=https://github.com/dkaraush/tinyasr.git
 commit=39021c5372df3d311c9968583c60331e03ab097b
-release=tinyasr-39021c5
+release=tinyasr-39021c5-2
+toolchain=nightly-2026-09-21

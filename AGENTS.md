@@ -24,6 +24,9 @@ the test tools (the ObjectTesting macros need it).
 - `ThirdParty/tinyasr`: the pinned commit, its header and license, and
   `SHA256SUMS` of the published libraries. The libraries themselves are not
   committed; `Tools/get-tinyasr.sh` fetches or builds them.
+  `Tools/build-tinyasr.sh` cross-builds all of them on Linux with the nightly
+  toolchain named in `VERSION`. New files get a new `release` name there, so
+  older commits keep finding the files their checksums name.
 
 ## Rules
 

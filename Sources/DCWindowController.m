@@ -6,6 +6,7 @@
 
 #import "DCWindowController.h"
 #import "DCDictationMachine.h"
+#import "DCFFmpeg.h"
 #import "DCFormat.h"
 #import "DCLayout.h"
 #import "DCMicrophone.h"
@@ -20,6 +21,9 @@ static NSString * const kLanguageKey = @"DCLanguage";
 static NSString * const kCopyWhenDoneKey = @"DCCopyWhenDone";
 static NSString * const kPlaySoundsKey = @"DCPlaySounds";
 static NSString * const kMicrophoneInputKey = @"DCMicrophoneInput";
+
+/* The sound that says the microphone opened or closed, as in Whisper. */
+static NSString * const kCueFile = @"/System/Library/Sounds/Submarine.wav";
 
 /* How long a note such as "Copied" stays in the status line. */
 static const NSTimeInterval kNoteSeconds = 3.0;
@@ -282,6 +286,8 @@ LineHeight(NSTextField *f)
 
   /* Files waiting for the voice, or for the file before them. */
   NSMutableArray *_queuedFiles;
+  /* The next file follows one just transcribed. */
+  BOOL _continuesBatch;
 }
 
 - (instancetype)initWithCatalog:(DCVoiceCatalog *)catalog
@@ -703,14 +709,61 @@ LineHeight(NSTextField *f)
   return [input count] > 0 ? input : nil;
 }
 
-- (void)playSound:(NSString *)name
+/* Played by a command of the system: NSSound stayed silent here. */
+- (void)playCue
 {
   NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
+  const char *const *args;
+  NSMutableArray *arguments = [NSMutableArray array];
+  NSString *player = nil;
+  NSTask *task;
+  int i;
 
-  if ([d objectForKey:kPlaySoundsKey] == nil || [d boolForKey:kPlaySoundsKey])
+  if ([d objectForKey:kPlaySoundsKey] != nil && ![d boolForKey:kPlaySoundsKey])
     {
-      [[NSSound soundNamed:name] play];
+      return;
     }
+  args = dc_player_args([kCueFile fileSystemRepresentation]);
+  for (NSString *dir in [[[[NSProcessInfo processInfo] environment]
+                           objectForKey:@"PATH"] componentsSeparatedByString:@":"])
+    {
+      NSString *p = [dir stringByAppendingPathComponent:
+                      [NSString stringWithUTF8String:args[0]]];
+
+      if ([[NSFileManager defaultManager] isExecutableFileAtPath:p])
+        {
+          player = p;
+          break;
+        }
+    }
+  if (player == nil)
+    {
+      NSLog(@"Dictate: no %s to play the sound with", args[0]);
+      return;
+    }
+  for (i = 1; args[i] != NULL; i++)
+    {
+      [arguments addObject:[NSString stringWithUTF8String:args[i]]];
+    }
+  task = [NSTask new];
+  [task setLaunchPath:player];
+  [task setArguments:arguments];
+  [task launch];
+}
+
+/* A new recording or file starts on an empty page; Undo brings the old
+   text back. */
+- (void)clearForNewText
+{
+  NSUInteger length = [[_text textStorage] length];
+
+  if (length > 0)
+    {
+      [self replaceRange:NSMakeRange(0, length)
+              withString:@""
+              actionName:NSLocalizedString(@"Clear Text", @"undo action")];
+    }
+  [self beginInsertionAtEnd:YES];
 }
 
 /* The words go where the insertion point is, replacing what is
@@ -829,7 +882,10 @@ LineHeight(NSTextField *f)
   gen = ++_sessionGeneration;
   _note = nil;
   [_transcript reset];
-  [self beginInsertionAtEnd:NO];
+  /* Nothing is in the page yet: a start that fails must leave it as is. */
+  _anchor = 0;
+  _insertedLength = 0;
+  _prefix = nil;
   [_recognizer startSessionWithLanguage:_language
                                  events:^(NSString *json) {
     DCWindowController *me = weakSelf;
@@ -865,13 +921,14 @@ LineHeight(NSTextField *f)
       [self listeningFailed:error];
       return;
     }
+  [self clearForNewText];
   _listeningSince = [NSDate date];
   _clock = [NSTimer scheduledTimerWithTimeInterval:0.5
                                             target:self
                                           selector:@selector(clockTick:)
                                           userInfo:nil
                                            repeats:YES];
-  [self playSound:@"Pop"];
+  [self playCue];
   [self render];
 }
 
@@ -895,6 +952,7 @@ LineHeight(NSTextField *f)
     }
   [self stopClock];
   [_microphone stop];
+  [self playCue];
   [self render];
 }
 
@@ -911,6 +969,11 @@ LineHeight(NSTextField *f)
     }
   _microphone = nil;
   [self stopClock];
+  /* Nobody pressed stop: the input ended by itself. */
+  if ([_machine state] == DCStateListening)
+    {
+      [self playCue];
+    }
   if (error != nil && [_machine state] == DCStateListening)
     {
       [self fire:DCEventCaptureFailed];
@@ -989,6 +1052,7 @@ LineHeight(NSTextField *f)
       _sessionGeneration++;
       [_microphone cancel];
       _microphone = nil;
+      [self playCue];
       [_recognizer cancelSession];
       [self stopClock];
       [self replaceInserted:@"" final:@""];
@@ -1071,12 +1135,17 @@ LineHeight(NSTextField *f)
   _fileName = [[path lastPathComponent] copy];
   _fileFraction = 0;
   _fileText = @"";
-  /* A file's words start a paragraph of their own at the end. */
-  if ([ts length] > 0 && ![[ts string] hasSuffix:@"\n"])
+  /* Files of one batch share the page, each in a paragraph of its own. */
+  if (!_continuesBatch)
+    {
+      [self clearForNewText];
+    }
+  else if ([ts length] > 0 && ![[ts string] hasSuffix:@"\n"])
     {
       [self beginInsertionAtEnd:YES];
       [self replaceInserted:@"\n\n" final:@"\n\n"];
     }
+  _continuesBatch = NO;
   [self beginInsertionAtEnd:YES];
   [_recognizer transcribeFile:path
                      language:_language
@@ -1100,6 +1169,7 @@ LineHeight(NSTextField *f)
         return;
       }
     [me registerUndoOfInsertion:NSLocalizedString(@"Transcription", @"undo action")];
+    me->_continuesBatch = [me->_queuedFiles count] > 0;
     if (error != nil)
       {
         [me fire:DCEventFileFailed];

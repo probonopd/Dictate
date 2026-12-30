@@ -4,8 +4,10 @@ Speak, and your words appear. Dictate turns speech into text right on your
 computer: nothing you say is sent anywhere.
 
 Click the microphone (or press Command-R), speak, and click it again when
-you are done. The words appear where the insertion point is, while you
-speak; the words still being heard are gray until they are final. Drop an
+you are done. A sound says that the microphone opened or closed. Each
+recording starts on an empty page (Undo brings the old text back), and
+the words appear while you speak.
+The words still being heard are gray until they are final. Drop an
 audio file on the window, or choose File > Transcribe Audio File, to have a
 recording written out.
 
@@ -35,6 +37,10 @@ system from this repository's releases and checks it against
 `ThirdParty/tinyasr/SHA256SUMS`. Where none is published, or with
 `TINYASR_FROM_SOURCE=1`, it builds the library from the pinned sources
 (`ThirdParty/tinyasr/VERSION`) with `cargo`.
+
+The published libraries are for x86-64 and aarch64 on Linux (glibc),
+FreeBSD (and GhostBSD, NextBSD), OpenBSD and Windows (MSYS2). They are all
+cross-built on one Linux computer with `Tools/build-tinyasr.sh`.
 
 ## Tests
 
