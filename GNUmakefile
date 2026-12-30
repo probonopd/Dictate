@@ -23,6 +23,9 @@ export GNUSTEP_MAKEFILES
 
 include $(GNUSTEP_MAKEFILES)/common.make
 
+DC_TOP = .
+include dictate.make
+
 APP_NAME = Dictate
 PACKAGE_NAME = Dictate
 Dictate_PRINCIPAL_CLASS = NSApplication
@@ -47,30 +50,9 @@ DC_OBJC = \
 	Sources/main.m
 
 Dictate_OBJC_FILES = $(DC_OBJC)
-Dictate_C_FILES = Sources/DCFetch.c Sources/DCFFmpeg.c
+Dictate_C_FILES = Sources/DCFetch.c $(DC_FFMPEG_C)
 
 $(foreach f,$(DC_OBJC),$(eval $(f)_FILE_FLAGS += -fobjc-arc -fobjc-arc-exceptions))
-
-TINYASR_PLATFORM := $(shell sh Tools/tinyasr-platform.sh)
-TINYASR_LIB = ThirdParty/tinyasr/lib/$(TINYASR_PLATFORM)/libtinyasr.a
-
-# TinyASR is a Rust static library: it needs the C library's threads,
-# dynamic loading and math.
-UNAME_S := $(shell uname -s)
-# Rust's unwinder lives in a different library on each system.
-TINYASR_SYSLIBS = -lpthread -lm
-ifeq ($(UNAME_S),Linux)
- TINYASR_SYSLIBS += -ldl
-endif
-ifneq ($(filter FreeBSD NextBSD,$(UNAME_S)),)
- TINYASR_SYSLIBS += -lgcc_s
-endif
-ifeq ($(UNAME_S),OpenBSD)
- TINYASR_SYSLIBS += -lc++abi
-endif
-ifneq ($(filter MINGW% MSYS% UCRT% CLANG%,$(UNAME_S)),)
- TINYASR_SYSLIBS += -lws2_32 -luserenv -lntdll -ldbghelp -lsynchronization
-endif
 
 DC_CURL_CFLAGS := $(shell pkg-config --cflags libcurl 2>/dev/null)
 DC_CURL_LIBS := $(shell pkg-config --libs libcurl 2>/dev/null)
@@ -80,9 +62,16 @@ endif
 
 ADDITIONAL_INCLUDE_DIRS += -ISources -IThirdParty/tinyasr/include $(DC_CURL_CFLAGS)
 ADDITIONAL_OBJCFLAGS += -Wall
-ADDITIONAL_CFLAGS += -Wall -std=gnu11 -pthread
-ADDITIONAL_LDFLAGS += -pthread
-ADDITIONAL_GUI_LIBS += $(TINYASR_LIB) $(DC_CURL_LIBS) -lz $(TINYASR_SYSLIBS)
+ADDITIONAL_CFLAGS += -Wall -std=gnu11 $(DC_THREAD_FLAGS)
+ADDITIONAL_LDFLAGS += $(DC_THREAD_FLAGS)
+ADDITIONAL_GUI_LIBS += $(TINYASR_LIB) $(DC_CURL_LIBS) -lz $(TINYASR_SYSLIBS) \
+	$(DC_AUDIO_LIBS)
+
+# The manifest makes UTF-8 the code page, so that file names with any
+# letters reach the C functions.
+ifneq ($(DC_WINDOWS),)
+ ADDITIONAL_LDFLAGS += obj/Dictate.res.o
+endif
 
 -include GNUmakefile.preamble
 
@@ -105,6 +94,13 @@ obj/Icons/%.png: Resources/%.svg
 	@$(SVGCONVERT) -background none $< -resize 128x128 $@
 
 before-all:: $(TINYASR_LIB) obj/Icons/Dictate.png
+ifneq ($(DC_WINDOWS),)
+before-all:: obj/Dictate.res.o
+endif
+
+obj/Dictate.res.o: Resources/Dictate.rc Resources/Dictate.manifest
+	@mkdir -p obj
+	llvm-windres Resources/Dictate.rc -O coff -o $@
 
 check::
 	@$(MAKE) -C Tests/Unit

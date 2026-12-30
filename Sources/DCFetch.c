@@ -14,6 +14,10 @@
 #include <unistd.h>
 #include <zlib.h>
 
+#ifdef _WIN32
+#include <windows.h>
+#endif
+
 /* ---- download ---------------------------------------------------- */
 
 typedef struct
@@ -93,6 +97,10 @@ dc_fetch_url(const char *url, const char *path, dc_fetch_progress fn,
   curl_easy_setopt(curl, CURLOPT_LOW_SPEED_LIMIT, 1024L);
   curl_easy_setopt(curl, CURLOPT_LOW_SPEED_TIME, 60L);
   curl_easy_setopt(curl, CURLOPT_USERAGENT, "Dictate/1.0");
+#ifdef _WIN32
+  /* The certificates of the computer: there is no bundle file to carry. */
+  curl_easy_setopt(curl, CURLOPT_SSL_OPTIONS, (long)CURLSSLOPT_NATIVE_CA);
+#endif
   rc = curl_easy_perform(curl);
   curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status);
   curl_easy_cleanup(curl);
@@ -121,6 +129,17 @@ dc_fetch_url(const char *url, const char *path, dc_fetch_progress fn,
                curl_err[0] ? curl_err : curl_easy_strerror(rc));
     }
   return DC_FETCH_FAILED;
+}
+
+int
+dc_replace_file(const char *from, const char *to)
+{
+#ifdef _WIN32
+  /* rename() refuses to replace a file here. */
+  return MoveFileExA(from, to, MOVEFILE_REPLACE_EXISTING) ? 0 : -1;
+#else
+  return rename(from, to);
+#endif
 }
 
 /* ---- SHA-256 (FIPS 180-4) ----------------------------------------- */

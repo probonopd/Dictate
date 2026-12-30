@@ -8,6 +8,7 @@
  */
 #import <Foundation/Foundation.h>
 #import "Testing.h"
+#import "DCPath.h"
 #import "DCFFmpeg.h"
 #import "DCMicrophone.h"
 
@@ -32,7 +33,7 @@ int main(void)
 {
   NSAutoreleasePool *arp = [NSAutoreleasePool new];
   NSString *dir = [NSTemporaryDirectory() stringByAppendingPathComponent:
-    [NSString stringWithFormat:@"t_Audio-%d", getpid()]];
+    [NSString stringWithFormat:@"t_Audio-%d", [[NSProcessInfo processInfo] processIdentifier]]];
   NSString *wav = [dir stringByAppendingPathComponent:@"tone.wav"];
   float buf[48000];
   char err[256] = "";
@@ -83,8 +84,8 @@ int main(void)
     PASS(total >= 23900 && total <= 24100, "1.5 s are 24000 samples at 16 kHz (%zu)", total);
     PASS(peak > 0.05 && peak <= 1.0, "of a tone (peak %.3f)", peak);
 
-    system([[NSString stringWithFormat:@"ffmpeg -nostdin -loglevel error -f lavfi -i sine=duration=2.25 -y '%@'", wav] UTF8String]);
-    PASS(fabs(dc_media_duration([wav fileSystemRepresentation]) - 2.25) < 0.05, "a file's duration");
+    system([[NSString stringWithFormat:@"ffmpeg -nostdin -loglevel error -f lavfi -i sine=duration=2.25 -y \"%@\"", wav] UTF8String]);
+    PASS(fabs(dc_media_duration(DCPath(wav)) - 2.25) < 0.05, "a file's duration");
     PASS(dc_media_duration("/nonexistent.wav") < 0, "a missing file has none");
     const char *missing[] = { "-i", "/nonexistent.wav", NULL };
     f = dc_ffmpeg_open(missing, err, sizeof err);

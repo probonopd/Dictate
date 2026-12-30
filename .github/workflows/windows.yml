@@ -1,0 +1,312 @@
+# Dictate for Windows (x86-64), built as gershwin-workspace builds its Windows
+# version: gershwin-developer's bootstrap installs MSYS2's packages and the
+# published core system (GNUstep in /System) is reused.  The zip is then run
+# on a stock Windows and under Wine, where it has to transcribe a sentence,
+# and only after that attached to a release.  Started by hand only.
+name: Windows
+
+on:
+  workflow_dispatch:
+
+env:
+  DEVELOPER_BRANCH: dev
+  SKIP_REPOS: >-
+    swift-corelibs-libdispatch
+    libs-av
+    libs-steptalk
+    gershwin-system
+    gershwin-systempreferences
+    gershwin-eau-theme
+    gershwin-terminal
+    gershwin-textedit
+    gershwin-workspace
+    gershwin-windowmanager
+    gershwin-components
+    docs
+    gershwin-desktop.wiki
+
+jobs:
+  build:
+    name: Build
+    runs-on: windows-latest
+    timeout-minutes: 240
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - name: Keep LF line endings
+        shell: pwsh
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@v5
+        with:
+          repository: gershwin-desktop/gershwin-developer
+          ref: ${{ env.DEVELOPER_BRANCH }}
+          path: gershwin-developer
+
+      - uses: actions/checkout@v5
+        with:
+          path: dictate
+
+      # For svgconvert, which draws the icon at build time.
+      - uses: actions/checkout@v5
+        with:
+          repository: gershwin-desktop/gershwin-components
+          sparse-checkout: svgconvert
+          path: components
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: false
+          cache: true
+
+      - name: Bootstrap
+        working-directory: gershwin-developer
+        run: |
+          ./Library/Scripts/bootstrap.sh
+          pacman -S --needed --noconfirm mingw-w64-ucrt-x86_64-ffmpeg mingw-w64-ucrt-x86_64-llvm
+
+      # The published core system is downloaded in seconds; only when there
+      # is none for this id is it built, once, and kept in the cache.
+      - name: Identify the core system
+        id: system
+        working-directory: gershwin-developer
+        run: echo "id=$(sh ./Library/Scripts/windows-system-id.sh)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@v4
+        id: core
+        with:
+          path: core-system.zip
+          key: windows-core-${{ steps.system.outputs.id }}
+
+      - name: Get the core system
+        id: fetch
+        if: steps.core.outputs.cache-hit != 'true'
+        run: |
+          URL="https://github.com/gershwin-desktop/gershwin-developer/releases/download/windows-system/Gershwin-System-Windows-x86_64-${{ steps.system.outputs.id }}.zip"
+          if curl -fsSL -o core-system.zip "$URL"; then
+            echo "fetched=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::No published core system at $URL; building it here."
+            rm -f core-system.zip
+          fi
+
+      - name: Build the core system
+        if: steps.core.outputs.cache-hit != 'true' && steps.fetch.outputs.fetched != 'true'
+        working-directory: gershwin-developer
+        run: |
+          ./Library/Scripts/checkout.sh
+          make corelibs
+          ( cd /System && zip -qr "$(cygpath -u "$GITHUB_WORKSPACE")/core-system.zip" . )
+
+      - name: Unpack the core system
+        run: |
+          mkdir -p /System
+          unzip -qo core-system.zip -d /System
+
+      - name: Build svgconvert
+        working-directory: components/svgconvert
+        run: |
+          . /System/Library/Makefiles/GNUstep.sh
+          make -j4
+          make install GNUSTEP_INSTALLATION_DOMAIN=SYSTEM
+
+      - uses: actions/cache@v4
+        with:
+          path: dictate/ThirdParty/tinyasr/lib
+          key: tinyasr-windows-${{ hashFiles('dictate/ThirdParty/tinyasr/SHA256SUMS') }}
+
+      - name: Build Dictate
+        working-directory: dictate
+        run: |
+          . /System/Library/Makefiles/GNUstep.sh
+          make -j4
+          make install GNUSTEP_INSTALLATION_DOMAIN=SYSTEM
+
+      - name: Unit tests
+        working-directory: dictate
+        run: |
+          . /System/Library/Makefiles/GNUstep.sh
+          export PATH="/System/Library/Tools:$PATH"
+          # One job: parallel makes race to create the object folders of ../../Sources.
+          make -C Tests/Unit
+          cd Tests/Unit
+          for t in obj/t_*.exe; do
+            # The tools exit with 0 also when a test in them fails.
+            ./$t > test.log 2>&1 || { cat test.log; exit 1; }
+            cat test.log
+            if grep -q '^Failed' test.log; then exit 1; fi
+          done
+
+      - name: Package
+        working-directory: dictate
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/artifacts"
+          sh Tools/windows/package.sh "$GITHUB_WORKSPACE/gershwin-developer" \
+            "$(cygpath -u "$GITHUB_WORKSPACE")/artifacts/Dictate-Windows-x86_64.zip"
+
+      - name: Run under gdb
+        run: |
+          export PATH="/System/Library/Tools:$PATH"
+          timeout 25 gdb -q -batch -ex run -ex "bt 40" \
+            --args /System/Applications/Dictate.app/Dictate.exe > gdb.log 2>&1 || true
+          tail -60 gdb.log
+
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: gdb-log
+          path: gdb.log
+          if-no-files-found: ignore
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: dictate-windows-x86_64
+          path: artifacts
+          if-no-files-found: error
+
+  run-windows:
+    name: Run on stock Windows
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: dictate-windows-x86_64
+          path: dist
+
+      - uses: actions/cache@v4
+        id: voice
+        with:
+          path: voices
+          key: voice-en-${{ hashFiles('Resources/Voices.plist') }}
+          enableCrossOsArchive: true
+
+      - name: Get the voice
+        if: steps.voice.outputs.cache-hit != 'true'
+        shell: bash
+        run: sh Tools/windows/get-voices.sh voices
+
+      # Windows' own speech synthesis says the sentence to be written down.
+      - name: Record a sentence
+        shell: powershell
+        run: |
+          Add-Type -AssemblyName System.Speech
+          $f = New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo(16000, 'Sixteen', 'Mono')
+          $s = New-Object System.Speech.Synthesis.SpeechSynthesizer
+          $s.SetOutputToWaveFile("$env:GITHUB_WORKSPACE\speech.wav", $f)
+          $s.Speak("The weather is nice today. We are going for a walk in the park.")
+          $s.Dispose()
+
+      - name: Transcribe it
+        shell: pwsh
+        run: |
+          $root = "$env:RUNNER_TEMP\System"
+          Expand-Archive dist\Dictate-Windows-x86_64.zip $root
+          $out = New-Item -ItemType Directory -Force "$env:GITHUB_WORKSPACE\run-log"
+          # Stock Windows: nothing the runner has preinstalled may be found.
+          $env:PATH = "C:\Windows\System32;C:\Windows;C:\Windows\System32\Wbem"
+          Start-Process -FilePath "$root\Dictate.exe" -ArgumentList `
+            "-DCLanguage en -DCPlaySounds NO -DCVoicesDirectory `"$env:GITHUB_WORKSPACE\voices`" -GSFilePath `"$env:GITHUB_WORKSPACE\speech.wav`""
+          $text = $null
+          foreach ($i in 1..60) {
+            Start-Sleep -Seconds 3
+            $text = Get-ChildItem $env:USERPROFILE -Recurse -Force -Filter Text.txt -ErrorAction SilentlyContinue |
+              Where-Object { $_.Directory.Name -eq 'Dictate' } | Select-Object -First 1
+            if ($text -and (Get-Content $text.FullName -Raw) -match 'weather') { break }
+          }
+          $p = Get-Process Dictate -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $p) { Write-Host "Dictate is not running"; exit 1 }
+          $foreign = @($p.Modules | Select-Object -ExpandProperty FileName |
+            Where-Object { -not ($_.StartsWith($root, 'OrdinalIgnoreCase') -or $_.StartsWith('C:\Windows', 'OrdinalIgnoreCase')) })
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+          $bmp.Save("$out\dictate-windows.png")
+          Stop-Process -Id $p.Id -Force
+          if (-not $text) { Write-Host "Dictate wrote no text"; exit 1 }
+          Copy-Item $text.FullName "$out\text.txt"
+          Get-Content "$out\text.txt"
+          if ((Get-Content "$out\text.txt" -Raw) -notmatch 'weather') { Write-Host "The words of the file are not there"; exit 1 }
+          if ($foreign) { Write-Host "DLLs from outside the tree and Windows: $foreign"; exit 1 }
+
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: windows-run
+          path: run-log
+          if-no-files-found: warn
+
+  run-wine:
+    name: Run under Wine
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: dictate-windows-x86_64
+          path: dist
+
+      - name: Install Wine
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq wine64 xvfb imagemagick flite
+
+      - uses: actions/cache@v4
+        id: voice
+        with:
+          path: voices
+          key: voice-en-${{ hashFiles('Resources/Voices.plist') }}
+          enableCrossOsArchive: true
+
+      - name: Get the voice
+        if: steps.voice.outputs.cache-hit != 'true'
+        run: sh Tools/windows/get-voices.sh voices
+
+      - name: Record a sentence
+        run: |
+          flite -voice slt -t "The weather is nice today. We are going for a walk in the park." -o speech.wav
+
+      - name: Transcribe it
+        run: |
+          sudo env "PATH=/usr/lib/x86_64-linux-gnu/wine:$PATH" HOME=/root \
+            xvfb-run -a -s "-screen 0 1280x800x24" \
+            sh Tools/windows/wine-test.sh dist/Dictate-Windows-x86_64.zip voices speech.wav run-log
+          sudo chown -R "$(id -u):$(id -g)" run-log
+
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: wine-run
+          path: run-log
+          if-no-files-found: warn
+
+  release:
+    name: Release
+    needs: [run-windows, run-wine]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: dictate-windows-x86_64
+          path: dist
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="windows-$(date -u +%Y%m%d%H%M)"
+          gh release create "$tag" dist/Dictate-Windows-x86_64.zip -R "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --title "Dictate for Windows ($tag)" \
+            --notes "Dictate for Windows 10 and later, x86-64. Unpack the whole zip anywhere and start Dictate.exe."

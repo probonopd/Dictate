@@ -7,6 +7,7 @@
 #import "DCWindowController.h"
 #import "DCDictationMachine.h"
 #import "DCFFmpeg.h"
+#import "DCPath.h"
 #import "DCFormat.h"
 #import "DCLayout.h"
 #import "DCMicrophone.h"
@@ -23,7 +24,7 @@ static NSString * const kPlaySoundsKey = @"DCPlaySounds";
 static NSString * const kMicrophoneInputKey = @"DCMicrophoneInput";
 
 /* The sound that says the microphone opened or closed, as in Whisper. */
-static NSString * const kCueFile = @"/System/Library/Sounds/Submarine.wav";
+static NSString * const kCueFile = @"Sounds/Submarine.wav";
 
 /* How long a note such as "Copied" stays in the status line. */
 static const NSTimeInterval kNoteSeconds = 3.0;
@@ -713,17 +714,30 @@ LineHeight(NSTextField *f)
 - (void)playCue
 {
   NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
+  NSString *cue;
+
+  if ([d objectForKey:kPlaySoundsKey] != nil && ![d boolForKey:kPlaySoundsKey])
+    {
+      return;
+    }
+  /* Not a fixed path: on Windows the System folder is wherever the download
+     was unpacked. */
+  cue = [[NSSearchPathForDirectoriesInDomains(NSLibraryDirectory,
+            NSSystemDomainMask, YES) firstObject]
+          stringByAppendingPathComponent:kCueFile];
+#ifdef _WIN32
+  if (dc_play_sound(DCPath(cue)) != 0)
+    {
+      NSLog(@"Dictate: %@ could not be played", cue);
+    }
+#else
   const char *const *args;
   NSMutableArray *arguments = [NSMutableArray array];
   NSString *player = nil;
   NSTask *task;
   int i;
 
-  if ([d objectForKey:kPlaySoundsKey] != nil && ![d boolForKey:kPlaySoundsKey])
-    {
-      return;
-    }
-  args = dc_player_args([kCueFile fileSystemRepresentation]);
+  args = dc_player_args(DCPath(cue));
   for (NSString *dir in [[[[NSProcessInfo processInfo] environment]
                            objectForKey:@"PATH"] componentsSeparatedByString:@":"])
     {
@@ -749,6 +763,7 @@ LineHeight(NSTextField *f)
   [task setLaunchPath:player];
   [task setArguments:arguments];
   [task launch];
+#endif
 }
 
 /* A new recording or file starts on an empty page; Undo brings the old

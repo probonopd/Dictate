@@ -9,8 +9,8 @@
 #import "DCFFmpeg.h"
 
 #include <stdatomic.h>
-#include <unistd.h>
 #include "tinyasr.h"
+#import "DCPath.h"
 
 /* The events TinyASR returns when nothing happened. */
 static BOOL
@@ -30,7 +30,7 @@ StringOf(const char *s)
 static uint32_t
 ThreadCount(void)
 {
-  long n = sysconf(_SC_NPROCESSORS_ONLN);
+  NSUInteger n = [[NSProcessInfo processInfo] activeProcessorCount];
 
   if (n < 1)
     {
@@ -89,8 +89,8 @@ ThreadCount(void)
     self->_session = NULL;
     tinyasr_free(self->_models);
     self->_models = NULL;
-    m = tinyasr_load_file([voice fileSystemRepresentation],
-                          [vad fileSystemRepresentation], err, sizeof err);
+    m = tinyasr_load_file(DCPath(voice),
+                          DCPath(vad), err, sizeof err);
     if (m == NULL)
       {
         failure = StringOf(err);
@@ -99,7 +99,7 @@ ThreadCount(void)
       {
         /* Paragraphs are a nicety: a voice without them still works. */
         if (para != nil
-            && !tinyasr_set_para_file(m, [para fileSystemRepresentation],
+            && !tinyasr_set_para_file(m, DCPath(para),
                                       err, sizeof err))
           {
             NSLog(@"Dictate: no paragraphs: %s", err);
@@ -222,8 +222,8 @@ ThreadCount(void)
   atomic_store(&_cancelFile, 0);
   [_queue addOperationWithBlock:^{
     char err[512] = "no voice is loaded";
-    const char *args[] = { "-i", [file fileSystemRepresentation], NULL };
-    double duration = dc_media_duration([file fileSystemRepresentation]);
+    const char *args[] = { "-i", DCPath(file), NULL };
+    double duration = dc_media_duration(DCPath(file));
     NSString *failure = nil;
     BOOL cancelled = NO;
     tinyasr_file *tf = NULL;

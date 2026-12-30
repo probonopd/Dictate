@@ -41,4 +41,7 @@ void dc_sha256(const void *data, size_t len, uint8_t out[32]);
    with the reason in `err` (and `out` removed). */
 int dc_gunzip_file(const char *gz, const char *out, char *err, size_t err_len);
 
+/* rename() that also replaces an existing file on every system. */
+int dc_replace_file(const char *from, const char *to);
+
 #endif

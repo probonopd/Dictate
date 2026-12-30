@@ -57,3 +57,9 @@ Dictate's own sources are under the BSD 2-Clause license (see each file).
 TinyASR is under the GNU General Public License, version 3 or later, and is
 linked into the application, so Dictate as a whole is distributed under
 the GPL 3.0 or later (`LICENSE`).
+
+## Windows
+
+The releases hold `Dictate-Windows-x86_64.zip`: unpack it anywhere and
+start `Dictate.exe`.  It is made by the Windows workflow (Actions, Windows,
+Run workflow), which also runs it on Windows and under Wine first.

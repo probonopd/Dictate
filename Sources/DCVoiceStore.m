@@ -11,6 +11,7 @@
 
 #include <stdatomic.h>
 #include <unistd.h>
+#import "DCPath.h"
 
 typedef struct
 {
@@ -196,7 +197,7 @@ ReportProgress(void *ctx, uint64_t done, uint64_t total)
         }
       return NO;
     }
-  rc = dc_fetch_url([url UTF8String], [gz fileSystemRepresentation],
+  rc = dc_fetch_url([url UTF8String], DCPath(gz),
                     ReportProgress, &ctx, err, sizeof err);
   if (rc != DC_FETCH_OK)
     {
@@ -207,10 +208,10 @@ ReportProgress(void *ctx, uint64_t done, uint64_t total)
         }
       return NO;
     }
-  if (dc_sha256_file([gz fileSystemRepresentation], hex) != 0
+  if (dc_sha256_file(DCPath(gz), hex) != 0
       || ![[NSString stringWithUTF8String:hex] isEqualToString:[file sha256]])
     {
-      unlink([gz fileSystemRepresentation]);
+      unlink(DCPath(gz));
       if (error != NULL)
         {
           *error = @"the downloaded file is not the one expected";
@@ -219,18 +220,18 @@ ReportProgress(void *ctx, uint64_t done, uint64_t total)
     }
   if (![[[file file] pathExtension] isEqualToString:@"gz"])
     {
-      rc = rename([gz fileSystemRepresentation],
-                  [final fileSystemRepresentation]);
+      rc = dc_replace_file(DCPath(gz),
+                  DCPath(final));
     }
   else
     {
-      rc = dc_gunzip_file([gz fileSystemRepresentation],
-                          [unpacked fileSystemRepresentation], err, sizeof err);
-      unlink([gz fileSystemRepresentation]);
+      rc = dc_gunzip_file(DCPath(gz),
+                          DCPath(unpacked), err, sizeof err);
+      unlink(DCPath(gz));
       if (rc == 0)
         {
-          rc = rename([unpacked fileSystemRepresentation],
-                      [final fileSystemRepresentation]);
+          rc = dc_replace_file(DCPath(unpacked),
+                      DCPath(final));
         }
     }
   if (rc != 0)

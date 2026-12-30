@@ -29,6 +29,11 @@ const char *const *dc_microphone_args(const char *device);
    first, ending in NULL. */
 const char *const *dc_player_args(const char *path);
 
+#ifdef _WIN32
+/* Windows has no such command: plays the file itself, without waiting. */
+int dc_play_sound(const char *path);
+#endif
+
 /* Starts ffmpeg with the given input arguments (ending in NULL).  NULL on
    failure, with the reason in `err`. */
 dc_ffmpeg *dc_ffmpeg_open(const char *const *input_args, char *err, size_t err_len);

@@ -8,6 +8,7 @@
  */
 #import <Foundation/Foundation.h>
 #import "Testing.h"
+#import "DCPath.h"
 #import "DCFetch.h"
 #import "DCVoiceCatalog.h"
 #import "DCVoiceStore.h"
@@ -39,10 +40,19 @@ Sha(NSString *text)
   return Hex(sum);
 }
 
+/* "file:///..." also for a path that starts with a drive letter. */
+static NSString *
+FileURL(NSString *path)
+{
+  path = [path stringByReplacingOccurrencesOfString:@"\\" withString:@"/"];
+  return [NSString stringWithFormat:@"file://%@%@",
+                   [path hasPrefix:@"/"] ? @"" : @"/", path];
+}
+
 static void
 WriteGzip(NSString *path, NSData *data)
 {
-  gzFile f = gzopen([path fileSystemRepresentation], "wb");
+  gzFile f = gzopen(DCPath(path), "wb");
 
   gzwrite(f, [data bytes], (unsigned)[data length]);
   gzclose(f);
@@ -53,7 +63,7 @@ FileSha(NSString *path)
 {
   char hex[65];
 
-  if (dc_sha256_file([path fileSystemRepresentation], hex) != 0)
+  if (dc_sha256_file(DCPath(path), hex) != 0)
     {
       return nil;
     }
@@ -79,7 +89,7 @@ int main(void)
   NSAutoreleasePool *arp = [NSAutoreleasePool new];
   NSFileManager *fm = [NSFileManager defaultManager];
   NSString *root = [NSTemporaryDirectory() stringByAppendingPathComponent:
-    [NSString stringWithFormat:@"t_Fetch-%d", getpid()]];
+    [NSString stringWithFormat:@"t_Fetch-%d", [[NSProcessInfo processInfo] processIdentifier]]];
   NSString *server = [root stringByAppendingPathComponent:@"server/rev1/models"];
   NSString *voices = [root stringByAppendingPathComponent:@"Voices"];
   NSMutableData *big = [NSMutableData data];
@@ -109,11 +119,11 @@ int main(void)
     NSString *gz = [root stringByAppendingPathComponent:@"a.gz"];
     NSString *out = [root stringByAppendingPathComponent:@"a"];
     WriteGzip(gz, big);
-    PASS(dc_gunzip_file([gz fileSystemRepresentation], [out fileSystemRepresentation], err, sizeof err) == 0,
+    PASS(dc_gunzip_file(DCPath(gz), DCPath(out), err, sizeof err) == 0,
          "a gzip file is unpacked");
     PASS([[NSData dataWithContentsOfFile:out] isEqualToData:big], "to what was packed");
     [[NSData dataWithBytes:"not gzip at all" length:15] writeToFile:gz atomically:NO];
-    PASS(dc_gunzip_file([gz fileSystemRepresentation], [out fileSystemRepresentation], err, sizeof err) == 0,
+    PASS(dc_gunzip_file(DCPath(gz), DCPath(out), err, sizeof err) == 0,
          "a plain file passes through as zlib reads it");
     {
       NSData *packed;
@@ -121,7 +131,7 @@ int main(void)
       packed = [NSData dataWithContentsOfFile:gz];
       [[packed subdataWithRange:NSMakeRange(0, [packed length] / 2)] writeToFile:gz atomically:NO];
     }
-    PASS(dc_gunzip_file([gz fileSystemRepresentation], [out fileSystemRepresentation], err, sizeof err) == -1,
+    PASS(dc_gunzip_file(DCPath(gz), DCPath(out), err, sizeof err) == -1,
          "a cut gzip file is refused (%s)", err);
     PASS(![fm fileExistsAtPath:out], "and leaves nothing behind");
   END_SET("unpacking")
@@ -142,7 +152,7 @@ int main(void)
     WriteGzip(vadGz, vad);
     plist = [NSDictionary dictionaryWithObjectsAndKeys:
       @"rev1", @"Revision",
-      [@"file://" stringByAppendingString:[root stringByAppendingPathComponent:@"server"]], @"BaseURL",
+      FileURL([root stringByAppendingPathComponent:@"server"]), @"BaseURL",
       [NSDictionary dictionaryWithObject:
         [NSDictionary dictionaryWithObjectsAndKeys:@"models/xx-yy.tzf.gz", @"File",
           [NSNumber numberWithUnsignedLongLong:[[fm attributesOfItemAtPath:voiceGz error:NULL] fileSize]], @"Bytes",

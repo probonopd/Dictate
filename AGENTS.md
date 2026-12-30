@@ -46,3 +46,8 @@ them. To try the window without a microphone, set the default
 `DCMicrophoneInput` to ffmpeg input arguments, for example
 `defaults write io.github.probonopd.Dictate DCMicrophoneInput '("-re", "-i", "/path/speech.wav")'`,
 and `DCVoicesDirectory` to a folder of voices.
+
+Windows: `Sources/DCFFmpegWindows.c` stands in for `DCFFmpeg.c` (see
+`dictate.make`), C functions take paths through `DCPath()`, and
+`Tools/windows/` builds and tests the zip; `.github/workflows/windows.yml`
+runs only by hand.

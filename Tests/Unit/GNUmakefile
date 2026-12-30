@@ -17,8 +17,8 @@ SRC = ../../Sources
 ADDITIONAL_CPPFLAGS += -I$(GNUSTEP_MAKEFILES)/TestFramework
 ADDITIONAL_INCLUDE_DIRS += -I$(SRC) -I../../ThirdParty/tinyasr/include
 ADDITIONAL_OBJCFLAGS += -Wall
-ADDITIONAL_CFLAGS += -Wall -std=gnu11 -pthread
-ADDITIONAL_LDFLAGS += -pthread
+ADDITIONAL_CFLAGS += -Wall -std=gnu11 $(DC_THREAD_FLAGS)
+ADDITIONAL_LDFLAGS += $(DC_THREAD_FLAGS)
 
 # The sources are built with ARC as they are in the application; the test
 # tools are not, because the ObjectTesting macros retain and release
@@ -28,13 +28,8 @@ ARC_SOURCES = DCThreads DCFormat DCVoiceCatalog DCVoiceStore DCTranscript \
 	DCDictationMachine DCRecognizer DCMicrophone
 $(foreach f,$(ARC_SOURCES),$(eval $(SRC)/$(f).m_FILE_FLAGS += $(ARCFLAGS)))
 
-TINYASR_PLATFORM := $(shell sh ../../Tools/tinyasr-platform.sh)
-TINYASR_LIB = ../../ThirdParty/tinyasr/lib/$(TINYASR_PLATFORM)/libtinyasr.a
-UNAME_S := $(shell uname -s)
-TINYASR_SYSLIBS = -lpthread -lm
-ifeq ($(UNAME_S),Linux)
- TINYASR_SYSLIBS += -ldl
-endif
+DC_TOP = ../..
+include ../../dictate.make
 
 t_Model_OBJC_FILES = t_Model.m $(SRC)/DCVoiceCatalog.m $(SRC)/DCTranscript.m \
 	$(SRC)/DCDictationMachine.m $(SRC)/DCFormat.m
@@ -46,12 +41,12 @@ t_Fetch_C_FILES = $(SRC)/DCFetch.c
 t_Fetch_TOOL_LIBS = -lcurl -lz
 
 t_Audio_OBJC_FILES = t_Audio.m $(SRC)/DCMicrophone.m $(SRC)/DCThreads.m
-t_Audio_C_FILES = $(SRC)/DCFFmpeg.c
-t_Audio_TOOL_LIBS = -lm
+t_Audio_C_FILES = $(DC_FFMPEG_C)
+t_Audio_TOOL_LIBS = -lm $(DC_AUDIO_LIBS)
 
 t_Speech_OBJC_FILES = t_Speech.m $(SRC)/DCRecognizer.m $(SRC)/DCMicrophone.m \
 	$(SRC)/DCThreads.m $(SRC)/DCTranscript.m
-t_Speech_C_FILES = $(SRC)/DCFFmpeg.c
-t_Speech_TOOL_LIBS = $(TINYASR_LIB) $(TINYASR_SYSLIBS)
+t_Speech_C_FILES = $(DC_FFMPEG_C)
+t_Speech_TOOL_LIBS = $(TINYASR_LIB) $(TINYASR_SYSLIBS) $(DC_AUDIO_LIBS)
 
 include $(GNUSTEP_MAKEFILES)/test-tool.make

@@ -57,7 +57,7 @@ int main(void)
   NSAutoreleasePool *arp = [NSAutoreleasePool new];
   NSString *voices = [[[NSProcessInfo processInfo] environment] objectForKey:@"DICTATE_TEST_VOICES"];
   NSString *dir = [NSTemporaryDirectory() stringByAppendingPathComponent:
-    [NSString stringWithFormat:@"t_Speech-%d", getpid()]];
+    [NSString stringWithFormat:@"t_Speech-%d", [[NSProcessInfo processInfo] processIdentifier]]];
   NSString *wav = [dir stringByAppendingPathComponent:@"speech.wav"];
   NSString *voice = [voices stringByAppendingPathComponent:@"en-ru-uk.tzf"];
   NSString *vad = [voices stringByAppendingPathComponent:@"silero_vad.onnx"];
