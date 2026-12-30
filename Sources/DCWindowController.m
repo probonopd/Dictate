@@ -312,7 +312,9 @@ LineHeight(NSTextField *f)
   [window setReleasedWhenClosed:NO];
   _catalog = catalog;
   _store = [[DCVoiceStore alloc] initWithCatalog:catalog
-                                       directory:[DCVoiceStore defaultDirectory]];
+                                       directory:[DCVoiceStore defaultDirectory]
+                                bundledDirectory:[[[NSBundle mainBundle] resourcePath]
+                                  stringByAppendingPathComponent:@"Voices"]];
   _recognizer = [DCRecognizer new];
   _machine = [DCDictationMachine new];
   _transcript = [DCTranscript new];

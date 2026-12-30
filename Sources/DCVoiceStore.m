@@ -46,6 +46,7 @@ ReportProgress(void *ctx, uint64_t done, uint64_t total)
 {
   atomic_int _cancel;
   BOOL _installing;
+  NSString *_bundled;
 }
 
 + (NSString *)defaultDirectory
@@ -73,25 +74,44 @@ ReportProgress(void *ctx, uint64_t done, uint64_t total)
 - (instancetype)initWithCatalog:(DCVoiceCatalog *)catalog
                       directory:(NSString *)directory
 {
+  return [self initWithCatalog:catalog directory:directory bundledDirectory:nil];
+}
+
+- (instancetype)initWithCatalog:(DCVoiceCatalog *)catalog
+                      directory:(NSString *)directory
+               bundledDirectory:(NSString *)bundled
+{
   self = [super init];
   if (self != nil)
     {
       _catalog = catalog;
       _directory = [directory copy];
+      _bundled = [bundled copy];
       atomic_init(&_cancel, 0);
     }
   return self;
+}
+
+/* Where the file is, or where a download puts it. */
+- (NSString *)pathOfFile:(DCVoicePack *)p
+{
+  NSString *path = [_directory stringByAppendingPathComponent:[p installedName]];
+  NSString *shipped = [_bundled stringByAppendingPathComponent:[p installedName]];
+  NSFileManager *fm = [NSFileManager defaultManager];
+
+  if (shipped != nil && ![fm fileExistsAtPath:path]
+      && [fm fileExistsAtPath:shipped])
+    {
+      return shipped;
+    }
+  return path;
 }
 
 - (NSString *)pathOfPack:(NSString *)pack
 {
   DCVoicePack *p = [_catalog packNamed:pack];
 
-  if (p == nil)
-    {
-      return nil;
-    }
-  return [_directory stringByAppendingPathComponent:[p installedName]];
+  return p == nil ? nil : [self pathOfFile:p];
 }
 
 - (NSString *)pathOfSupportFile:(NSString *)name
@@ -100,7 +120,7 @@ ReportProgress(void *ctx, uint64_t done, uint64_t total)
     {
       if ([[p name] isEqualToString:name])
         {
-          return [_directory stringByAppendingPathComponent:[p installedName]];
+          return [self pathOfFile:p];
         }
     }
   return nil;
@@ -108,9 +128,7 @@ ReportProgress(void *ctx, uint64_t done, uint64_t total)
 
 - (BOOL)isHere:(DCVoicePack *)p
 {
-  NSString *path = [_directory stringByAppendingPathComponent:[p installedName]];
-
-  return [[NSFileManager defaultManager] fileExistsAtPath:path];
+  return [[NSFileManager defaultManager] fileExistsAtPath:[self pathOfFile:p]];
 }
 
 - (NSSet *)installedPacks
@@ -304,10 +322,12 @@ ReportProgress(void *ctx, uint64_t done, uint64_t total)
 
 - (BOOL)removePack:(NSString *)pack error:(NSString **)error
 {
-  NSString *path = [self pathOfPack:pack];
+  DCVoicePack *p = [_catalog packNamed:pack];
+  /* Only a downloaded file: the application's own are not ours to delete. */
+  NSString *path = [_directory stringByAppendingPathComponent:[p installedName]];
   NSError *e = nil;
 
-  if (path == nil
+  if (p == nil
       || ![[NSFileManager defaultManager] removeItemAtPath:path error:&e])
     {
       if (error != NULL)

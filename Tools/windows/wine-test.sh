@@ -6,16 +6,16 @@
 #
 # Runs the Windows zip under Wine and lets it transcribe a sound file.
 #
-#   wine-test.sh <zip> <voices folder> <speech.wav> <output folder>
+#   wine-test.sh <zip> <speech.wav> <output folder>
 #
 # Needs wine, an X display and ImageMagick's "import".  Wine's mailslots do
 # not carry GNUstep's Distributed Objects, so they go over TCP here, with
 # gdomap on port 538 (run as root).
 set -e
 
-[ $# -eq 4 ] || { echo "usage: $0 <zip> <voices> <speech.wav> <output>" >&2; exit 2; }
-ZIP="$1"; VOICES="$(cd "$2" && pwd)"; WAV="$(realpath "$3")"
-mkdir -p "$4"; OUT="$(cd "$4" && pwd)"
+[ $# -eq 3 ] || { echo "usage: $0 <zip> <speech.wav> <output>" >&2; exit 2; }
+ZIP="$1"; WAV="$(realpath "$2")"
+mkdir -p "$3"; OUT="$(cd "$3" && pwd)"
 
 WORK="$(mktemp -d)"
 trap 'wineserver -k 2>/dev/null; rm -rf "$WORK"' EXIT
@@ -34,8 +34,10 @@ sleep 3
 wine Library/Tools/gdnc.exe > "$OUT/wine-gdnc.log" 2>&1 &
 sleep 8
 
+# An empty voices folder: only the voices of the download are there.
+mkdir "$WORK/voices"
 wine Applications/Dictate.app/Dictate.exe -DCLanguage en -DCPlaySounds NO \
-  -DCVoicesDirectory "$(winepath -w "$VOICES")" -GSFilePath "$(winepath -w "$WAV")" \
+  -DCVoicesDirectory "$(winepath -w "$WORK/voices")" -GSFilePath "$(winepath -w "$WAV")" \
   > "$OUT/wine-stdout.log" 2> "$OUT/wine-stderr.log" &
 
 # The text the application keeps is its result.

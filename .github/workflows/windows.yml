@@ -139,11 +139,22 @@ jobs:
             if grep -q '^Failed' test.log; then exit 1; fi
           done
 
+      - uses: actions/cache@v4
+        id: voices
+        with:
+          path: dictate/voices
+          key: voices-${{ hashFiles('dictate/Resources/Voices.plist', 'dictate/Tools/windows/get-voices.sh') }}
+
+      - name: Get the voices to ship
+        if: steps.voices.outputs.cache-hit != 'true'
+        working-directory: dictate
+        run: sh Tools/windows/get-voices.sh voices
+
       - name: Package
         working-directory: dictate
         run: |
           mkdir -p "$GITHUB_WORKSPACE/artifacts"
-          sh Tools/windows/package.sh "$GITHUB_WORKSPACE/gershwin-developer" \
+          sh Tools/windows/package.sh "$GITHUB_WORKSPACE/gershwin-developer" voices \
             "$(cygpath -u "$GITHUB_WORKSPACE")/artifacts/Dictate-Windows-x86_64.zip"
 
       - name: Run under gdb
@@ -179,18 +190,6 @@ jobs:
           name: dictate-windows-x86_64
           path: dist
 
-      - uses: actions/cache@v4
-        id: voice
-        with:
-          path: voices
-          key: voice-en-${{ hashFiles('Resources/Voices.plist') }}
-          enableCrossOsArchive: true
-
-      - name: Get the voice
-        if: steps.voice.outputs.cache-hit != 'true'
-        shell: bash
-        run: sh Tools/windows/get-voices.sh voices
-
       # Windows' own speech synthesis says the sentence to be written down.
       - name: Record a sentence
         shell: powershell
@@ -211,7 +210,7 @@ jobs:
           # Stock Windows: nothing the runner has preinstalled may be found.
           $env:PATH = "C:\Windows\System32;C:\Windows;C:\Windows\System32\Wbem"
           Start-Process -FilePath "$root\Dictate.exe" -ArgumentList `
-            "-DCLanguage en -DCPlaySounds NO -DCVoicesDirectory `"$env:GITHUB_WORKSPACE\voices`" -GSFilePath `"$env:GITHUB_WORKSPACE\speech.wav`""
+            "-DCLanguage en -DCPlaySounds NO -DCVoicesDirectory `"$env:RUNNER_TEMP\no-voices`" -GSFilePath `"$env:GITHUB_WORKSPACE\speech.wav`""
           $text = $null
           foreach ($i in 1..60) {
             Start-Sleep -Seconds 3
@@ -260,17 +259,6 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq wine64 xvfb imagemagick flite
 
-      - uses: actions/cache@v4
-        id: voice
-        with:
-          path: voices
-          key: voice-en-${{ hashFiles('Resources/Voices.plist') }}
-          enableCrossOsArchive: true
-
-      - name: Get the voice
-        if: steps.voice.outputs.cache-hit != 'true'
-        run: sh Tools/windows/get-voices.sh voices
-
       - name: Record a sentence
         run: |
           flite -voice slt -t "The weather is nice today. We are going for a walk in the park." -o speech.wav
@@ -279,7 +267,7 @@ jobs:
         run: |
           sudo env "PATH=/usr/lib/x86_64-linux-gnu/wine:$PATH" HOME=/root \
             xvfb-run -a -s "-screen 0 1280x800x24" \
-            sh Tools/windows/wine-test.sh dist/Dictate-Windows-x86_64.zip voices speech.wav run-log
+            sh Tools/windows/wine-test.sh dist/Dictate-Windows-x86_64.zip speech.wav run-log
           sudo chown -R "$(id -u):$(id -g)" run-log
 
       - uses: actions/upload-artifact@v6
@@ -309,4 +297,4 @@ jobs:
           tag="windows-$(date -u +%Y%m%d%H%M)"
           gh release create "$tag" dist/Dictate-Windows-x86_64.zip -R "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" --title "Dictate for Windows ($tag)" \
-            --notes "Dictate for Windows 10 and later, x86-64. Unpack the whole zip anywhere and start Dictate.exe."
+            --notes "Dictate for Windows 10 and later, x86-64, with English and German built in. Unpack the whole zip anywhere and start Dictate.exe."

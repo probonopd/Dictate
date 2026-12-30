@@ -188,6 +188,21 @@ int main(void)
                                          encoding:NSUTF8StringEncoding error:NULL],
                @"detector", "so is the detector");
     PASS(lastTotal == bytes && lastDone <= lastTotal, "progress counts toward the whole download");
+
+    {
+      NSString *empty = [root stringByAppendingPathComponent:@"empty"];
+      DCVoiceStore *shipped = [[[DCVoiceStore alloc] initWithCatalog:cat
+        directory:empty bundledDirectory:voices] autorelease];
+
+      PASS([[shipped installedPacks] isEqual:[NSSet setWithObject:@"xx-yy"]]
+           && [shipped hasSupportFiles] && [shipped bytesToInstallPack:@"xx-yy"] == 0,
+           "voices that come with the application need no download");
+      PASS_EQUAL([shipped pathOfPack:@"xx-yy"], [store pathOfPack:@"xx-yy"],
+                 "and are read from there");
+      PASS(![shipped removePack:@"xx-yy" error:NULL]
+           && [fm fileExistsAtPath:[store pathOfPack:@"xx-yy"]],
+           "they are not removed");
+    }
     PASS([store bytesToInstallPack:@"xx-yy"] == 0, "nothing is left to download");
     PASS(([[[fm contentsOfDirectoryAtPath:voices error:NULL] sortedArrayUsingSelector:@selector(compare:)]
            isEqual:[NSArray arrayWithObjects:@"vad.onnx", @"xx-yy.tzf", nil]]),

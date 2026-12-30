@@ -61,5 +61,5 @@ the GPL 3.0 or later (`LICENSE`).
 ## Windows
 
 The releases hold `Dictate-Windows-x86_64.zip`: unpack it anywhere and
-start `Dictate.exe`.  It is made by the Windows workflow (Actions, Windows,
+start `Dictate.exe`.  English and German work without a download.  It is made by the Windows workflow (Actions, Windows,
 Run workflow), which also runs it on Windows and under Wine first.

@@ -51,3 +51,6 @@ Windows: `Sources/DCFFmpegWindows.c` stands in for `DCFFmpeg.c` (see
 `dictate.make`), C functions take paths through `DCPath()`, and
 `Tools/windows/` builds and tests the zip; `.github/workflows/windows.yml`
 runs only by hand.
+The Windows zip carries the English and German voices in the application's
+`Resources/Voices` (`Tools/windows/get-voices.sh`); `DCVoiceStore` reads
+them there, and a downloaded file of the same name goes first.

@@ -6,7 +6,8 @@
  * The voices on this computer, in Application Support/Dictate/Voices,
  * and getting a voice that is missing: each file is downloaded, checked
  * against the SHA-256 of the catalog, unpacked and only then put in
- * place, so a voice is either whole or not there.  Foundation only.
+ * place, so a voice is either whole or not there.  Voices that come with
+ * the application are read where they are.  Foundation only.
  */
 
 #import <Foundation/Foundation.h>
@@ -17,6 +18,12 @@
 
 - (instancetype)initWithCatalog:(DCVoiceCatalog *)catalog
                       directory:(NSString *)directory;
+
+/* `bundled` is a folder of voices that are only read; a file of the same
+   name in `directory` goes first.  It need not exist. */
+- (instancetype)initWithCatalog:(DCVoiceCatalog *)catalog
+                      directory:(NSString *)directory
+               bundledDirectory:(NSString *)bundled;
 
 /* ~/Library/Application Support/Dictate/Voices, or where the default
    DCVoicesDirectory says. */
